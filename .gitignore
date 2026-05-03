@@ -1,2 +1,4 @@
 .env__pycache__/
 .venv/
+.env
+__pycache__/

@@ -19,7 +19,6 @@ weather_cache = {}
 weather_history = defaultdict(list)
 
 def fetch_from_api(city):
-    """OpenWeather'dan direkt veri çek"""
     api_key = os.getenv("OPENWEATHER_API_KEY")
     url = "https://api.openweathermap.org/data/2.5/weather"
     params = {"q": city, "appid": api_key, "units": "metric", "lang": "tr"}
@@ -89,7 +88,6 @@ def get_city(city):
     k = city.lower().replace(" ", "_")
     if k in weather_cache:
         return jsonify({"status": "ok", "data": weather_cache[k]})
-    # Cache'de yoksa direkt OpenWeather'dan çek
     logger.info(f"Cache'de yok, API'den çekiliyor: {city}")
     w = fetch_from_api(city)
     if w:
@@ -117,13 +115,14 @@ def on_sub(data):
     if k in weather_cache:
         emit("weather_update", {"city": k, "data": weather_cache[k]})
     else:
-        # Cache'de yoksa API'den çek ve gönder
         city_name = data.get("city", "")
-        w = fetch_from_api(city_name)
-        if w:
-            key = w["city"].lower().replace(" ", "_")
-            weather_cache[key] = w
-            emit("weather_update", {"city": key, "data": w})
+        def fetch_and_emit():
+            w = fetch_from_api(city_name)
+            if w:
+                key = w["city"].lower().replace(" ", "_")
+                weather_cache[key] = w
+                socketio.emit("weather_update", {"city": key, "data": w})
+        threading.Thread(target=fetch_and_emit, daemon=True).start()
 
 if __name__ == "__main__":
     threading.Thread(target=consume_weather, daemon=True).start()
