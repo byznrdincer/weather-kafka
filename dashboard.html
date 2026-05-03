@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hava Durumu — Kafka</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.4/socket.io.min.js"></script>
+<style>
+  :root {
+    --bg: #f0f2f5;
+    --white: #ffffff;
+    --card: #ffffff;
+    --text: #1a1d23;
+    --muted: #8b92a5;
+    --border: #e4e7ed;
+    --accent: #2563eb;
+    --accent-light: #eff4ff;
+    --green: #16a34a;
+    --green-light: #f0fdf4;
+    --orange: #ea580c;
+    --orange-light: #fff7ed;
+    --red: #dc2626;
+    --cold: #0284c7;
+    --warm: #d97706;
+    --hot: #dc2626;
+    --radius: 16px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.04);
+    --shadow-lg: 0 4px 16px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.06);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    padding: 32px 24px;
+  }
+
+  .page { max-width: 1100px; margin: 0 auto; }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .header-left { display: flex; align-items: center; gap: 14px; }
+
+  .logo-wrap {
+    width: 44px; height: 44px;
+    background: var(--accent);
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px;
+  }
+
+  .header-title { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.3px; }
+  .header-sub { font-size: 0.78rem; color: var(--muted); margin-top: 1px; font-family: 'DM Mono', monospace; }
+
+  .status-badge {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    padding: 7px 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    box-shadow: var(--shadow);
+  }
+
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 3px #dcfce7;
+    animation: blink 2s ease-in-out infinite;
+  }
+  .dot.offline { background: #f97316; box-shadow: 0 0 0 3px #ffedd5; animation: none; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* Search */
+  .search-box {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+  }
+
+  .search-row { display: flex; gap: 10px; }
+
+  .input-wrap { flex: 1; position: relative; }
+  .input-wrap svg {
+    position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+    width: 16px; height: 16px; color: var(--muted); pointer-events: none;
+  }
+
+  input[type="text"] {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.9rem;
+    padding: 11px 14px 11px 40px;
+    border-radius: 10px;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); background: var(--white); }
+  input::placeholder { color: var(--muted); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 11px 22px;
+    border-radius: 10px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .btn-primary:hover { background: #1d4ed8; transform: translateY(-1px); }
+
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+  .chip-label { font-size: 0.72rem; color: var(--muted); padding: 5px 0; align-self: center; }
+
+  .chip {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 0.78rem;
+    padding: 5px 12px;
+    border-radius: 100px;
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .chip:hover { background: var(--accent-light); border-color: var(--accent); color: var(--accent); }
+
+  /* Stats row */
+  .stats-row {
+    display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap;
+  }
+
+  .stat-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    flex: 1; min-width: 130px;
+    box-shadow: var(--shadow);
+  }
+  .stat-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; font-family: 'DM Mono', monospace; }
+  .stat-value { font-size: 1.15rem; font-weight: 600; margin-top: 4px; color: var(--text); }
+  .stat-value.connected { color: var(--green); }
+  .stat-value.demo { color: var(--orange); }
+
+  /* Grid */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .empty {
+    grid-column: 1/-1;
+    text-align: center;
+    padding: 80px 24px;
+    color: var(--muted);
+  }
+  .empty-icon { font-size: 2.5rem; margin-bottom: 12px; }
+  .empty p { font-size: 0.9rem; }
+
+  /* Weather Card */
+  .weather-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+    transition: transform 0.2s, box-shadow 0.2s;
+    animation: fadeUp 0.35s ease forwards;
+    position: relative;
+    overflow: hidden;
+  }
+  .weather-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .weather-card.flash {
+    animation: flash 0.5s ease;
+  }
+  @keyframes flash {
+    0% { border-color: var(--accent); }
+    100% { border-color: var(--border); }
+  }
+
+  .card-top {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    margin-bottom: 16px;
+  }
+
+  .city { font-size: 1rem; font-weight: 600; }
+  .location { font-size: 0.7rem; color: var(--muted); font-family: 'DM Mono', monospace; margin-top: 2px; }
+
+  .weather-emoji { font-size: 2.2rem; line-height: 1; }
+
+  .temp-row { display: flex; align-items: flex-end; gap: 6px; margin-bottom: 4px; }
+  .temp-big {
+    font-size: 3rem;
+    font-weight: 600;
+    letter-spacing: -2px;
+    line-height: 1;
+  }
+  .temp-unit { font-size: 1.2rem; color: var(--muted); margin-bottom: 6px; }
+  .desc { font-size: 0.8rem; color: var(--muted); margin-bottom: 14px; text-transform: capitalize; }
+
+  .minmax {
+    display: flex; gap: 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    margin-bottom: 14px;
+  }
+  .t-min { color: var(--cold); }
+  .t-max { color: var(--hot); }
+
+  .metrics-grid {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .metric {
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .m-label { font-size: 0.62rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; font-family: 'DM Mono', monospace; margin-bottom: 3px; }
+  .m-value { font-size: 0.88rem; font-weight: 500; font-family: 'DM Mono', monospace; }
+
+  .card-footer {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .card-time { font-size: 0.67rem; color: var(--muted); font-family: 'DM Mono', monospace; }
+
+  .btn-remove {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.7rem;
+    font-family: 'DM Sans', sans-serif;
+    padding: 3px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-remove:hover { border-color: var(--red); color: var(--red); background: #fef2f2; }
+
+  /* Log */
+  .log-section {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+  }
+  .log-title {
+    font-size: 0.7rem; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 1px; font-family: 'DM Mono', monospace;
+    margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .log-body {
+    max-height: 160px; overflow-y: auto;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    line-height: 1.9;
+  }
+  .log-line { color: var(--muted); }
+  .log-line.ok { color: var(--green); }
+  .log-line.out { color: var(--accent); }
+  .log-line.err { color: var(--orange); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <div class="logo-wrap">🌤️</div>
+      <div>
+        <div class="header-title">Hava Durumu</div>
+        <div class="header-sub">kafka real-time stream</div>
+      </div>
+    </div>
+    <div class="status-badge">
+      <div class="dot offline" id="dot"></div>
+      <span id="statusText">Bağlanıyor...</span>
+    </div>
+  </div>
+
+  <!-- Search -->
+  <div class="search-box">
+    <div class="search-row">
+      <div class="input-wrap">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        <input type="text" id="cityInput" placeholder="Şehir ekle (örn: Paris, Tokyo...)" />
+      </div>
+      <button class="btn-primary" onclick="addCity()">Ekle</button>
+    </div>
+    <div class="chips">
+      <span class="chip-label">Hızlı:</span>
+      <button class="chip" onclick="quickAdd('Istanbul')">İstanbul</button>
+      <button class="chip" onclick="quickAdd('Trabzon')">Trabzon</button>
+      <button class="chip" onclick="quickAdd('Ankara')">Ankara</button>
+      <button class="chip" onclick="quickAdd('Izmir')">İzmir</button>
+      <button class="chip" onclick="quickAdd('London')">Londra</button>
+      <button class="chip" onclick="quickAdd('Tokyo')">Tokyo</button>
+      <button class="chip" onclick="quickAdd('Berlin')">Berlin</button>
+      <button class="chip" onclick="quickAdd('New York')">New York</button>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-label">Şehir</div>
+      <div class="stat-value" id="statCities">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Mesaj</div>
+      <div class="stat-value" id="statMessages">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Son Güncelleme</div>
+      <div class="stat-value" id="statUpdate">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Ort. Sıcaklık</div>
+      <div class="stat-value" id="statAvg">—</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Bağlantı</div>
+      <div class="stat-value demo" id="statConn">Demo</div>
+    </div>
+  </div>
+
+  <!-- Cards -->
+  <div class="grid" id="grid">
+    <div class="empty">
+      <div class="empty-icon">🌍</div>
+      <p>Yukarıdan bir şehir ekleyin</p>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="log-section">
+    <div class="log-title">
+      <span>●</span> Kafka Stream Log
+    </div>
+    <div class="log-body" id="logBody">
+      <div class="log-line">[ sistem ] consumer.py bekleniyor...</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const state = { cities: new Set(), data: {}, msgCount: 0, socket: null, connected: false, demo: true, demoTimer: null };
+
+function connectWS() {
+  try {
+    state.socket = io('http://localhost:5001', { timeout: 3000 });
+    state.socket.on('connect', () => {
+      state.connected = true; state.demo = false;
+      setStatus(true);
+      log('WebSocket bağlandı', 'ok');
+      if (state.demoTimer) { clearInterval(state.demoTimer); state.demoTimer = null; }
+      state.cities.forEach(c => state.socket.emit('subscribe_city', { city: c }));
+    });
+    state.socket.on('initial_data', d => d.cities.forEach(w => renderCard(w)));
+    state.socket.on('weather_update', m => {
+      renderCard(m.data);
+      log(`[KAFKA] ${m.data.city}: ${m.data.temperature}°C — ${m.data.description}`, 'ok');
+    });
+    state.socket.on('disconnect', () => { state.connected = false; setStatus(false); startDemo(); });
+    state.socket.on('connect_error', () => {
+      if (!state.demo) { state.demo = true; setStatus(false); log('consumer.py bulunamadı — demo mod', 'err'); startDemo(); }
+    });
+  } catch(e) { startDemo(); }
+}
+
+function startDemo() {
+  if (state.demoTimer) return;
+  log('Demo mod — simüle veri üretiliyor', 'err');
+  state.demoTimer = setInterval(() => {
+    if (!state.cities.size) return;
+    const cities = Array.from(state.cities);
+    const city = cities[Math.floor(Math.random() * cities.length)];
+    const ex = state.data[city];
+    const w = {
+      city: ex?.city || city, country: ex?.country || 'TR',
+      timestamp: new Date().toISOString(),
+      temperature: +((ex ? ex.temperature + (Math.random()-0.5)*2 : Math.random()*30) .toFixed(1)),
+      feels_like: ex?.feels_like || 18,
+      temp_min: ex?.temp_min || 14, temp_max: ex?.temp_max || 26,
+      humidity: Math.floor(Math.random()*60+30),
+      pressure: Math.floor(Math.random()*30+1000),
+      description: ['parçalı bulutlu','açık','hafif yağmur','sisli'][Math.floor(Math.random()*4)],
+      icon: ['01d','02d','09d','03d'][Math.floor(Math.random()*4)],
+      wind_speed: +(Math.random()*10).toFixed(1),
+      wind_deg: Math.floor(Math.random()*360),
+      cloudiness: Math.floor(Math.random()*100),
+      lat: ex?.lat || 41, lon: ex?.lon || 29,
+    };
+    renderCard(w);
+    log(`[DEMO] ${w.city}: ${w.temperature}°C`, 'out');
+  }, 4000);
+}
+
+async function addCity() {
+  const el = document.getElementById('cityInput');
+  const city = el.value.trim(); if (!city) return;
+  el.value = '';
+  await loadCity(city);
+}
+function quickAdd(c) { loadCity(c); }
+
+async function loadCity(city) {
+  const key = city.toLowerCase().replace(/\s+/g,'_');
+  if (state.cities.has(key)) { log(`${city} zaten eklendi`, 'err'); return; }
+  state.cities.add(key);
+  log(`→ ${city} eklendi`, 'out');
+  if (state.connected && state.socket) state.socket.emit('subscribe_city', { city: key });
+  try {
+    const res = await fetch(`http://localhost:5001/api/weather/${city}`);
+    if (res.ok) { const j = await res.json(); renderCard(j.data); return; }
+  } catch(_) {}
+  placeholder(city, key);
+  if (state.demo) startDemo();
+}
+
+function placeholder(city, key) {
+  const g = document.getElementById('grid');
+  g.querySelector('.empty')?.remove();
+  if (document.getElementById('c-'+key)) return;
+  const el = document.createElement('div');
+  el.className = 'weather-card'; el.id = 'c-'+key;
+  el.innerHTML = `<div class="card-top"><div><div class="city">${city}</div><div class="location">yükleniyor...</div></div><div class="weather-emoji">⏳</div></div><div class="temp-big" style="color:var(--muted);font-size:2rem">—</div>`;
+  g.appendChild(el);
+}
+
+function renderCard(w) {
+  const key = w.city.toLowerCase().replace(/\s+/g,'_');
+  state.data[key] = w; state.cities.add(key); state.msgCount++;
+  const g = document.getElementById('grid');
+  g.querySelector('.empty')?.remove();
+  let card = document.getElementById('c-'+key);
+  const isNew = !card;
+  if (isNew) { card = document.createElement('div'); card.id = 'c-'+key; g.appendChild(card); }
+
+  const t = w.temperature;
+  const tempColor = t > 30 ? 'var(--hot)' : t > 20 ? 'var(--warm)' : t > 8 ? 'var(--text)' : 'var(--cold)';
+  const emoji = getEmoji(w.icon, w.description);
+  const wind = windDir(w.wind_deg || 0);
+  const time = new Date(w.timestamp).toLocaleTimeString('tr-TR', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+
+  card.className = 'weather-card' + (isNew ? '' : ' flash');
+  card.innerHTML = `
+    <div class="card-top">
+      <div>
+        <div class="city">${w.city}</div>
+        <div class="location">${w.country} · ${w.lat?.toFixed(1)}°N ${w.lon?.toFixed(1)}°E</div>
+      </div>
+      <div class="weather-emoji">${emoji}</div>
+    </div>
+    <div class="temp-row">
+      <div class="temp-big" style="color:${tempColor}">${Math.round(t)}</div>
+      <div class="temp-unit">°C</div>
+    </div>
+    <div class="desc">${w.description} · hissedilen ${w.feels_like?.toFixed(1)}°C</div>
+    <div class="minmax">
+      <span class="t-min">↓ ${w.temp_min?.toFixed(1)}°</span>
+      <span class="t-max">↑ ${w.temp_max?.toFixed(1)}°</span>
+    </div>
+    <div class="metrics-grid">
+      <div class="metric"><div class="m-label">💧 Nem</div><div class="m-value">${w.humidity}%</div></div>
+      <div class="metric"><div class="m-label">💨 Rüzgar</div><div class="m-value">${w.wind_speed} m/s ${wind}</div></div>
+      <div class="metric"><div class="m-label">🌡 Basınç</div><div class="m-value">${w.pressure} hPa</div></div>
+      <div class="metric"><div class="m-label">☁️ Bulut</div><div class="m-value">${w.cloudiness}%</div></div>
+    </div>
+    <div class="card-footer">
+      <span class="card-time">⟳ ${time}</span>
+      <button class="btn-remove" onclick="removeCity('${key}')">Kaldır</button>
+    </div>`;
+  if (!isNew) setTimeout(() => card.classList.remove('flash'), 600);
+  updateStats();
+}
+
+function removeCity(key) {
+  state.cities.delete(key); delete state.data[key];
+  const el = document.getElementById('c-'+key);
+  if (el) { el.style.transition='all 0.25s'; el.style.opacity='0'; el.style.transform='scale(0.95)'; setTimeout(()=>el.remove(),250); }
+  updateStats();
+}
+
+function getEmoji(icon, desc) {
+  const d = (desc||'').toLowerCase();
+  if (d.includes('yağmur')||d.includes('rain')) return '🌧️';
+  if (d.includes('kar')||d.includes('snow')) return '❄️';
+  if (d.includes('sis')||d.includes('fog')||d.includes('mist')) return '🌫️';
+  if (d.includes('fırtına')||d.includes('thunder')) return '⛈️';
+  if (icon?.includes('01')) return '☀️';
+  if (icon?.includes('02')) return '⛅';
+  if (icon?.includes('03')||icon?.includes('04')) return '☁️';
+  return '🌤️';
+}
+
+function windDir(deg) {
+  return ['K','KD','D','GD','G','GB','B','KB'][Math.round(deg/45)%8];
+}
+
+function setStatus(on) {
+  document.getElementById('dot').className = 'dot' + (on ? '' : ' offline');
+  document.getElementById('statusText').textContent = on ? 'Bağlı — Confluent Cloud' : 'Demo Mod';
+  const el = document.getElementById('statConn');
+  el.textContent = on ? 'Bağlı ✓' : 'Demo';
+  el.className = 'stat-value ' + (on ? 'connected' : 'demo');
+}
+
+function updateStats() {
+  document.getElementById('statCities').textContent = state.cities.size;
+  document.getElementById('statMessages').textContent = state.msgCount;
+  document.getElementById('statUpdate').textContent = new Date().toLocaleTimeString('tr-TR');
+  const temps = Object.values(state.data).map(w=>w.temperature);
+  if (temps.length) document.getElementById('statAvg').textContent = (temps.reduce((a,b)=>a+b,0)/temps.length).toFixed(1)+'°C';
+}
+
+function log(msg, type='') {
+  const b = document.getElementById('logBody');
+  const el = document.createElement('div');
+  el.className = 'log-line ' + type;
+  el.textContent = `[${new Date().toLocaleTimeString('tr-TR')}] ${msg}`;
+  b.appendChild(el);
+  b.scrollTop = b.scrollHeight;
+  while(b.children.length > 80) b.removeChild(b.firstChild);
+}
+
+document.getElementById('cityInput').addEventListener('keydown', e => { if(e.key==='Enter') addCity(); });
+connectWS();
+setTimeout(() => {
+  if (!state.connected) {
+    log('consumer.py bağlı değil — demo modda çalışıyor', 'err');
+  }
+}, 3500);
+</script>
+</body>
+</html>
